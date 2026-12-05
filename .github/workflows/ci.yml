@@ -90,3 +90,19 @@ jobs:
           done
           echo "Render release 0.6.0 not verified"
           exit 1
+  e2e-render:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: smoke-render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix server --no-audit --no-fund
+      - run: npx --prefix server playwright install --with-deps chromium
+      - name: Live HTTPS QR, video, ICE restart and cancellation
+        env:
+          CAR_OS_E2E_URL: https://car-os-backend.onrender.com
+        run: node --test tests/pairing.e2e.cjs
