@@ -1,1 +1,84 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAR OS</title><link rel="stylesheet" href="/style.css?v=6"></head><body><main><header><strong>CAR OS</strong><span>PREVIEW 0.6</span></header><p class="eyebrow">ТОЛЬКО НА ПАРКОВКЕ</p><h1 id="headline">Подключи телефон</h1><p id="status" role="status" aria-live="polite">Выбери экран автомобиля или открой ссылку с QR-кода на телефоне.</p><section id="start"><button id="host">Подключить iPhone</button></section><section id="pair" hidden><img id="qr" alt="QR-код подключения iPhone" width="320" height="320"><p>Наведи камеру iPhone на QR-код. Открой ссылку.</p></section><section id="phone" hidden><p>Будет передаваться только тестовая анимация, не экран и не камера.</p><button id="join">Начать трансляцию</button></section><video id="remote" autoplay muted playsinline hidden></video><div id="tools" hidden><button id="cancel" class="secondary">Отключить</button><button id="retry" class="secondary" hidden>Повторить</button></div><p id="quality" aria-live="polite"></p><details><summary>Диагностика</summary><p id="diagnostics">Нет активного соединения</p><a href="https://timelandchoco.github.io/car-os/control/">Control Center</a></details></main><script src="/quality.js?v=6"></script><script src="/connection.js?v=6"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="robots" content="noindex">
+  <title>CAR OS</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body data-role="" data-phase="boot">
+
+  <!-- Экран автомобиля: показывает QR и принимает видео -->
+  <main id="host" hidden>
+    <section id="pair" class="pair">
+      <div class="pair-text">
+        <p class="brand">CAR OS</p>
+        <h1>Экран телефона — на&nbsp;дисплее автомобиля</h1>
+        <ol class="steps">
+          <li>Наведите камеру телефона на QR-код</li>
+          <li>Откройте ссылку и выберите, что показать</li>
+          <li>Изображение появится здесь</li>
+        </ol>
+        <p id="host-status" class="status" role="status" aria-live="polite">Подключаемся к серверу…</p>
+        <p id="host-hint" class="hint" hidden></p>
+        <p class="fine">Только на парковке. Видео идёт напрямую между телефоном и этим экраном и нигде не сохраняется.</p>
+      </div>
+      <div class="qr-box">
+        <img id="qr" alt="QR-код для подключения телефона" width="640" height="640" hidden>
+        <div id="qr-wait" class="qr-wait">…</div>
+      </div>
+    </section>
+
+    <section id="stage" class="stage" hidden>
+      <video id="screen" autoplay playsinline muted></video>
+      <div id="stage-wait" class="stage-wait">
+        <p class="brand">CAR OS</p>
+        <p id="stage-status" class="status" role="status" aria-live="polite"></p>
+        <p id="stage-hint" class="hint" hidden></p>
+      </div>
+      <div class="bar">
+        <span id="stats" class="stats"></span>
+        <button id="btn-sound" type="button" hidden>Включить звук</button>
+        <button id="btn-full" type="button">Во весь экран</button>
+        <button id="btn-report" type="button">Отчёт</button>
+        <button id="btn-drop" type="button" class="danger">Отключить</button>
+      </div>
+      <pre id="report" class="report" hidden></pre>
+    </section>
+  </main>
+
+  <!-- Телефон: выбирает источник и передаёт видео -->
+  <main id="guest" hidden>
+    <header class="g-head">
+      <p class="brand">CAR OS</p>
+      <p id="guest-status" class="status" role="status" aria-live="polite">Подключаемся…</p>
+      <p id="guest-hint" class="hint" hidden></p>
+    </header>
+
+    <section id="sources" class="sources" hidden>
+      <button id="src-camera" type="button" data-source="camera">Камера</button>
+      <button id="src-screen" type="button" data-source="screen" hidden>Экран этого устройства</button>
+      <button id="src-pattern" type="button" data-source="pattern">Тестовая картинка</button>
+    </section>
+
+    <section id="live" class="live" hidden>
+      <video id="preview" autoplay playsinline muted></video>
+      <div class="live-actions">
+        <button id="btn-flip" type="button" hidden>Сменить камеру</button>
+        <button id="btn-stop" type="button">Остановить показ</button>
+      </div>
+    </section>
+
+    <footer class="g-foot">
+      <button id="btn-end" type="button" class="danger" hidden>Завершить сеанс</button>
+      <p class="fine">Держите эту страницу открытой и не блокируйте телефон: в фоне браузер останавливает камеру.</p>
+    </footer>
+  </main>
+
+  <noscript>Для работы CAR OS нужен JavaScript.</noscript>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

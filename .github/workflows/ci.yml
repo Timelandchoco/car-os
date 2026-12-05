@@ -1,27 +1,51 @@
-name: Lab CI
-on: [push, pull_request]
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - run: node --check docs/app.js
-      - run: node --check docs/connect/connection.js
-      - run: node --check docs/extended.js
-      - run: node --check docs/media-policy.js
-      - run: node --check docs/control/dashboard.js
-      - run: npm install --prefix server --no-audit --no-fund
-      - run: node --check server/index.cjs && node --check server/public/connection.js && node --check server/public/quality.js
-      - run: node --test tests/*.test.cjs
-      - run: npx --prefix server playwright install --with-deps chromium
-      - run: node --test tests/pairing.e2e.cjs
-  deploy:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Unit и integration
+        run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Browser E2E
+        run: npm run test:e2e
+      - name: Docker-образ собирается и отвечает
+        run: |
+          docker build -t car-os .
+          docker run -d --name car-os -p 8080:8080 -e GIT_COMMIT=${{ github.sha }} car-os
+          for i in $(seq 1 20); do
+            if curl --fail --silent http://localhost:8080/health | grep -q '"commit":"${{ github.sha }}"'; then
+              curl --fail --silent http://localhost:8080/ | grep -q '<title>CAR OS</title>'
+              echo "образ отвечает"; exit 0
+            fi
+            sleep 1
+          done
+          docker logs car-os; exit 1
+
+  pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: write
@@ -31,60 +55,36 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: |
-          mkdir -p docs/media
-          ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 5 -c:v libx264 -profile:v baseline -pix_fmt yuv420p -c:a aac -movflags +faststart docs/media/test.mp4
-          for spec in 720:1280x720 1080:1920x1080 2160:3840x2160; do
-            label=${spec%%:*}; size=${spec#*:}
-            ffmpeg -v error -f lavfi -i testsrc2=size=$size:rate=30 -t 5 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart docs/media/$label.mp4
-          done
-          mkdir -p docs/media/hls
-          ffmpeg -v error -i docs/media/test.mp4 -c copy -hls_time 2 -hls_playlist_type vod docs/media/hls/index.m3u8
-          test -s docs/media/hls/index.m3u8
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/deploy-pages@v4
-        id: deployment
-        with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-  smoke-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: deploy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 4
-    steps:
-      - name: Verify published Pages routes (HTTP)
-        shell: bash
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Опубликованная страница ведёт в приложение
         run: |
-          for route in '' connect/ control/; do
-            curl --fail --silent --show-error --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 20 "https://timelandchoco.github.io/car-os/$route" -o /tmp/pages.html
-            case "$route" in
-              control/) grep -qi 'Control Center' /tmp/pages.html ;;
-              *) grep -qF 'car-os-backend.onrender.com' /tmp/pages.html ;;
-            esac
-            echo "HTTP and content verified: /car-os/$route"
-          done
-  smoke-render:
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://timelandchoco.github.io/car-os/ -o page.html
+          grep -qF 'car-os-backend.onrender.com' page.html
+
+  render:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
-      - name: Verify Render independently of Pages (HTTP)
-        shell: bash
+      - name: Render отдаёт именно этот коммит
         run: |
-          for i in $(seq 1 12); do
-            if curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/health | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{try{const x=JSON.parse(s);if(x.ok!==true||x.version!=="0.6.0")process.exit(1);console.log(JSON.stringify(x))}catch{process.exit(1)}})'; then
-              curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/ -o /tmp/render.html
-              grep -qF 'PREVIEW 0.6' /tmp/render.html
-              echo 'Render HTTP and content verified: 0.6.0'
-              exit 0
+          for i in $(seq 1 90); do
+            body=$(curl --silent --max-time 30 https://car-os-backend.onrender.com/health || true)
+            echo "$i: $body"
+            if echo "$body" | grep -q '"commit":"${{ github.sha }}"'; then
+              curl --fail --silent --max-time 30 https://car-os-backend.onrender.com/ | grep -q '<title>CAR OS</title>'
+              echo "Render: версия и коммит подтверждены"; exit 0
+            fi
+            # Если платформа не передаёт коммит в окружение, остаётся проверка по версии.
+            if echo "$body" | grep -q '"version":"1.0.0","commit":null'; then
+              echo "::warning::Render отдаёт версию 1.0.0, но не сообщает коммит — точное совпадение с ${{ github.sha }} не подтверждено"; exit 0
             fi
             sleep 10
           done
-          echo "Render release 0.6.0 not verified"
-          exit 1
+          echo "Render не выкатил коммит ${{ github.sha }} за 15 минут"; exit 1
