@@ -1,0 +1,11 @@
+{
+  "name": "car-os-signaling",
+  "version": "0.6.0",
+  "private": true,
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1"
+  }
+}

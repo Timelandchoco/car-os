@@ -1,0 +1,2 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{nextQuality,profiles}=require('../server/public/quality.js');
+test('quality steps down on loss or RTT and recovers with hysteresis',()=>{assert.equal(profiles[0].height,720);assert.equal(nextQuality(0,0,{rtt:.5}).level,1);assert.equal(nextQuality(1,0,{rtt:.1,loss:.12}).level,2);assert.equal(nextQuality(2,2,{rtt:.1,loss:0}).level,1);assert.equal(nextQuality(1,0,{rtt:.1,loss:0}).level,1);assert.equal(nextQuality(2,0,{rtt:.5}).level,2);});

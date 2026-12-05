@@ -13,7 +13,11 @@ jobs:
       - run: node --check docs/extended.js
       - run: node --check docs/media-policy.js
       - run: node --check docs/control/dashboard.js
+      - run: npm install --prefix server --no-audit --no-fund
+      - run: node --check server/index.cjs && node --check server/public/connection.js && node --check server/public/quality.js
       - run: node --test tests/*.test.cjs
+      - run: npx --prefix server playwright install --with-deps chromium
+      - run: node --test tests/pairing.e2e.cjs
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
