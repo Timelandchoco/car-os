@@ -9,9 +9,9 @@ function diag(s){$('diagnostics').textContent=s;}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function current(s){return active===s&&!s.cancelled;}
 function uiIdle(){show('start',!guest);show('phone',guest);show('pair',false);show('tools',false);show('remote',false);show('retry',false);$('host').disabled=false;$('join').disabled=false;$('headline').textContent=guest?'Подключение к Tesla':'Подключи телефон';$('quality').textContent='';}
-function stopLocal(s){s.cancelled=true;s.abort.abort();clearInterval(s.ticker);clearInterval(s.adapt);clearTimeout(s.deadline);if(s.stream)s.stream.getTracks().forEach(t=>t.stop());if(s.pc)s.pc.close();$('remote').srcObject=null;$('qr').removeAttribute('src');}
+function stopLocal(s){s.cancelled=true;s.abort.abort();clearInterval(s.ticker);clearInterval(s.adapt);clearTimeout(s.deadline);clearTimeout(s.disconnectTimer);if(s.stream)s.stream.getTracks().forEach(t=>t.stop());if(s.pc)s.pc.close();$('remote').srcObject=null;$('qr').removeAttribute('src');}
 async function closeRemote(s){if(!s.token)return;try{await fetch('/close',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+s.token},body:'{}',keepalive:true});}catch(e){}}
-function cancel(){const s=active;active=null;if(s){stopLocal(s);void closeRemote(s);}uiIdle();status('Отключено. '+(guest?'Для новой сессии сканируй новый QR.':'Можно подключить телефон снова.'));if(guest)$('join').disabled=true;diag('Сессия закрыта');}
+function cancel(){const s=active;active=null;if(s){try{if(s.channel?.readyState==='open')s.channel.send('close');}catch(e){}stopLocal(s);void closeRemote(s);}uiIdle();status('Отключено. '+(guest?'Для новой сессии сканируй новый QR.':'Можно подключить телефон снова.'));if(guest)$('join').disabled=true;diag('Сессия закрыта');}
 function fail(s,message){if(!current(s))return;active=null;stopLocal(s);void closeRemote(s);uiIdle();show('tools',true);show('retry',!guest);if(guest)$('join').disabled=true;status(message+(guest?' Сканируй новый QR на Tesla.':' Нажми «Повторить».'));diag('Соединение завершено: '+(s.phase||'инициализация'));}
 async function api(s,p,body){if(!current(s))throw Error('cancelled');let last;
  for(let attempt=0;attempt<(body===undefined?3:1);attempt++){
@@ -29,11 +29,11 @@ function createPeer(s,iceServers){const p=s.pc=new RTCPeerConnection({iceServers
  p.onicecandidate=e=>{if(e.candidate&&current(s)){s.pending.push(e.candidate.toJSON());s.count++;diag('ICE: '+s.count+' локальных кандидатов; '+p.iceConnectionState);}};
  p.oniceconnectionstatechange=()=>{if(current(s))diag('ICE: '+s.count+' локальных кандидатов; '+p.iceConnectionState);};
  p.onconnectionstatechange=()=>{if(!current(s))return;
-  if(p.connectionState==='connected'){s.phase='connected';clearTimeout(s.deadline);status(s.role==='host'?'Телефон подключён. Ожидаем видео…':'Тестовая трансляция запущена');show('pair',false);if(s.role==='guest')adapt(s);}
-  if(p.connectionState==='disconnected')status('Связь прервана. Восстанавливаем…');
+  if(p.connectionState==='connected'){const recovered=s.phase==='connected';s.phase='connected';clearTimeout(s.deadline);clearTimeout(s.disconnectTimer);s.disconnectTimer=null;status(s.role==='host'?(recovered?'Связь восстановлена':'Телефон подключён. Ожидаем видео…'):'Тестовая трансляция запущена');show('pair',false);if(s.role==='guest')adapt(s);}
+  if(p.connectionState==='disconnected'){status('Связь прервана. Восстанавливаем…');if(!s.disconnectTimer)s.disconnectTimer=setTimeout(()=>{if(current(s)&&p.connectionState!=='connected')fail(s,'Связь потеряна.');},12000);}
   if(p.connectionState==='failed')fail(s,'Не удалось установить прямое соединение. Проверь общую Wi-Fi сеть.');
  };
- function bind(c){s.channel=c;c.onopen=()=>{if(current(s)&&s.role==='host')c.send('ping');};c.onmessage=e=>{if(e.data==='ping')c.send('pong');else if(e.data==='pong'&&current(s))s.pong=true;};}
+ function bind(c){s.channel=c;c.onopen=()=>{if(current(s)&&s.role==='host')c.send('ping');};c.onclose=()=>{if(current(s)&&s.phase==='connected')fail(s,'Второе устройство отключилось.');};c.onmessage=e=>{if(e.data==='close'){if(current(s))fail(s,'Второе устройство отключилось.');}else if(e.data==='ping'&&c.readyState==='open')c.send('pong');else if(e.data==='pong'&&current(s))s.pong=true;};}
  p.ondatachannel=e=>bind(e.channel);
  if(s.role==='host'){bind(p.createDataChannel('car-os'));p.addTransceiver('video',{direction:'recvonly'});p.ontrack=e=>{if(!current(s))return;const v=$('remote');v.srcObject=e.streams[0]||new MediaStream([e.track]);show('remote',true);v.play().catch(()=>status('Нажми на видео для запуска'));};}
  return p;
@@ -62,7 +62,7 @@ async function start(role){if(active)return;const s={id:++serial,role,abort:new 
   else{show('phone',false);status('Соединяем с Tesla…');}
   s.deadline=setTimeout(()=>{if(current(s)&&s.pc.connectionState!=='connected')fail(s,'Истекло время подключения.');},Math.max(0,s.expires-Date.now()));
   await poll(s);
- }catch(e){if(current(s))fail(s,'Не удалось подключиться.');}
+ }catch(e){if(current(s)){if(s.phase==='connected'&&e.message==='HTTP 401'&&Date.now()>=s.expires)return;fail(s,s.phase==='connected'?'Сессия завершена или связь с сервером потеряна.':'Не удалось подключиться.');}}
 }
 $('host').onclick=()=>start('host');$('join').onclick=()=>start('guest');$('cancel').onclick=cancel;$('retry').onclick=()=>{if(!guest)start('host');};window.addEventListener('pagehide',()=>{if(active)cancel();});uiIdle();if(guest)status('Телефон готов. Нажми кнопку для тестовой трансляции.');
 })();
