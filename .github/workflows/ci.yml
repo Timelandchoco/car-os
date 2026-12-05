@@ -74,15 +74,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - name: Verify Render independently of Pages (HTTP)
         shell: bash
         run: |
           for i in $(seq 1 12); do
             if curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/health | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{try{const x=JSON.parse(s);if(x.ok!==true||x.version!=="0.6.0")process.exit(1);console.log(JSON.stringify(x))}catch{process.exit(1)}})'; then
-              curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/ -o /tmp/render.html
-              grep -qF 'PREVIEW 0.6' /tmp/render.html
-              echo 'Render HTTP and content verified: 0.6.0'
-              exit 0
+              if curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/ -o /tmp/render.html && cmp -s /tmp/render.html server/public/index.html && curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/connection.js -o /tmp/render-client.js && cmp -s /tmp/render-client.js server/public/connection.js && curl --fail --silent --show-error --max-time 20 https://car-os-backend.onrender.com/quality.js -o /tmp/render-quality.js && cmp -s /tmp/render-quality.js server/public/quality.js; then
+                echo 'Render 0.6.0 and client files match the CI checkout'
+                exit 0
+              fi
+              echo 'Render not yet serving the checked-out client; retrying'
             fi
             sleep 10
           done
