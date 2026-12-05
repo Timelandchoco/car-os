@@ -1,0 +1,2 @@
+# Signaling prototype
+Run node server/index.cjs or build Docker from server/. HTTPS reverse proxy required for Pages client. POST /rooms, POST /join {code}, GET/POST /signal with Bearer token. Five-minute in-memory sessions, single guest, role-restricted SDP. High entropy invitation rather than short numeric code. HTTP polling, not WebSocket. No hosted endpoint, TURN, QR or client integration yet. Before public deployment add per-IP rate limits, operational monitoring and abuse controls. No SDP persistence.
