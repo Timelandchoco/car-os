@@ -9,6 +9,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check docs/app.js
+      - run: node --check docs/connect/connection.js
       - run: node --check docs/extended.js
       - run: node --check docs/media-policy.js
       - run: node --check docs/control/dashboard.js
