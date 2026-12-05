@@ -1,0 +1,3 @@
+# Vehicle test 001 / Browser Lab 0.1.0
+
+Tesla Model Y 2022 AMD Ryzen (user context). Evidence: three user photographs and explicit confirmation of sound and fullscreen. UA Chrome/148.0.0.0 Linux x86_64; viewport 773x601 DPR 1.53. HTTPS roundtrip 195 ms. PASS: secure context, WebAssembly validation, local/session storage, cookies, WebGL/WebGL2 context, HTTPS fetch, WebRTC local data channel, MP4 completion. User confirms audible sound and fullscreen. INFO: IndexedDB, MSE, service worker, WebSocket presence; HLS maybe; H264 HEVC VP8 VP9 AV1 AAC Opus probably. No FAIL visible. Network selected LTE but Wi-Fi icon visible; actual transport unverified. No claim of remote WebRTC, hardware decode or HLS playback.
