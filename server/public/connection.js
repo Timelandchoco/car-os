@@ -1,6 +1,9 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.hash.slice(1)).get('join');
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+// A second QR opened in the same tab is fragment-only navigation. Reload to
+// initialise the new one-time pairing code instead of reusing the closed session.
+window.addEventListener('hashchange',()=>{const next=new URLSearchParams(location.hash.slice(1)).get('join');if(/^[A-Za-z0-9_-]{22}$/.test(next||''))location.reload();});
 const guest=/^[A-Za-z0-9_-]{22}$/.test(code||'');
 let active=null,serial=0;
 function show(id,v){$(id).hidden=!v;}
