@@ -1,0 +1,5 @@
+# Vehicle test 002 / Browser Lab 0.2.0
+
+Evidence: six user photographs, report timestamp 2026-12-05T16:18:27.780Z. Version 0.2.0 confirmed after asset cache-busting. Final summary 13 pass, 2 fail, 17 info, 0 skip. Earlier intermediate summary 12 pass, 3 fail, 17 info; cause of transition not established.
+
+Extended: IndexedDB write/read PASS; isolated service worker activation PASS; external WebSocket echo PASS; local WebRTC PASS. Firebase Identity and Token fetch FAIL (Failed to fetch); root cause not established, no authentication transaction tested. STUN no srflx candidate; not proof of UDP blocking. rAF 60.1/s, not GPU benchmark. 1080p MediaCapabilities supported/smooth/powerEfficient true, prediction only. MP4 640x360, 125 total frames, 11 dropped (8.8%). HTTPS 324 ms. Network manually labeled LTE Tesla, Wi-Fi icon visible; transport unverified. HLS and higher-resolution playback not confirmed. Recommend independent auth API, WebSocket signaling, test TURN/TLS and multiple network paths; retain Firebase failures as evidence, not definitive cause of CyberDash failure.
