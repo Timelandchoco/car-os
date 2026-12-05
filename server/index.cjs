@@ -1,7 +1,7 @@
 'use strict';
 const http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path'),QR=require('qrcode');
 const VERSION='0.6.0';
-function createServer({publicOrigin=process.env.PUBLIC_ORIGIN||'https://car-os-backend.onrender.com',ttl=300000,iceServers=[{urls:'stun:stun.cloudflare.com:3478'}],allowLoopback=false}={}){
+function createServer({publicOrigin=process.env.PUBLIC_ORIGIN||'https://car-os-backend.onrender.com',ttl=300000,sessionTtl=1800000,iceServers=[{urls:'stun:stun.cloudflare.com:3478'}],allowLoopback=false}={}){
  const rooms=new Map(),tokens=new Map(),limits=new Map();
  const secret=()=>crypto.randomBytes(24).toString('base64url');
  const remove=r=>{rooms.delete(r.code);tokens.delete(r.host);tokens.delete(r.guest);};
@@ -36,7 +36,7 @@ function createServer({publicOrigin=process.env.PUBLIC_ORIGIN||'https://car-os-b
    }
    if(p==='/rooms'&&req.method==='POST'){
     if(rooms.size>=100)return send(429,{error:'capacity'});
-    const code=crypto.randomBytes(16).toString('base64url'),host=secret(),r={code,host,guest:null,expires:Date.now()+ttl,offer:null,answer:null,candidates:{host:[],guest:[]}};
+    const code=crypto.randomBytes(16).toString('base64url'),host=secret(),r={code,host,guest:null,expires:Date.now()+ttl,generation:0,offer:null,answer:null,candidates:{host:[],guest:[]}};
     rooms.set(code,r);tokens.set(host,{r,role:'host'});
     const joinUrl=site+'/#join='+code;
     try{return send(201,{code,token:host,expires:r.expires,joinUrl,qr:await QR.toDataURL(joinUrl,{errorCorrectionLevel:'M',width:320,margin:4}),iceServers});}catch(e){remove(r);throw e;}
@@ -48,13 +48,23 @@ function createServer({publicOrigin=process.env.PUBLIC_ORIGIN||'https://car-os-b
    const auth=tokens.get((req.headers.authorization||'').replace(/^Bearer /,''));if(!auth)return send(401,{error:'token'});
    const {r,role}=auth,other=role==='host'?'guest':'host';
    if(p==='/close'&&req.method==='POST'){remove(r);return send(200,{ok:true});}
-   if(p==='/signal'&&req.method==='GET')return send(200,{offer:r.offer,answer:r.answer,joined:!!r.guest,candidates:r.candidates[other]});
+   if(p==='/signal'&&req.method==='GET')return send(200,{offer:r.offer,answer:r.answer,joined:!!r.guest,generation:r.generation,expires:r.expires,candidates:r.candidates[other]});
    if(p==='/signal'&&req.method==='POST'){
     const type=role==='host'?'offer':'answer';
-    if(body.type!==type||typeof body.sdp!=='string'||!body.sdp.startsWith('v=0')||body.sdp.length>100000||r[type]||(type==='answer'&&!r.offer))return send(400,{error:'invalid signal'});
-    r[type]={type,sdp:body.sdp};return send(200,{ok:true});
+    const generation=body.generation??0;
+    if(body.type!==type||typeof body.sdp!=='string'||!body.sdp.startsWith('v=0')||body.sdp.length>100000||!Number.isSafeInteger(generation))return send(400,{error:'invalid signal'});
+    // Only the host can advance one generation at a time. Never mix old ICE and SDP.
+    if(role==='host'&&generation===r.generation+1&&r.answer&&generation<=3){
+     r.generation=generation;r.offer=null;r.answer=null;r.candidates={host:[],guest:[]};
+    }
+    if(generation!==r.generation||(type==='answer'&&!r.offer))return send(409,{error:'generation'});
+    if(r[type])return send(r[type].sdp===body.sdp?200:409,r[type].sdp===body.sdp?{ok:true}:{error:'signal exists'});
+    r[type]={type,sdp:body.sdp};
+    if(type==='answer'&&generation===0)r.expires=Date.now()+sessionTtl;
+    return send(200,{ok:true,generation:r.generation,expires:r.expires});
    }
    if(p==='/candidate'&&req.method==='POST'){
+    if((body.generation??0)!==r.generation)return send(409,{error:'generation'});
     const c=body.candidate;if(!c||typeof c.candidate!=='string'||!c.candidate.startsWith('candidate:')||c.candidate.length>2048||(typeof c.sdpMid!=='string'&&!Number.isInteger(c.sdpMLineIndex)))return send(400,{error:'invalid candidate'});
     const clean={candidate:c.candidate,sdpMid:typeof c.sdpMid==='string'?c.sdpMid.slice(0,64):null,sdpMLineIndex:Number.isInteger(c.sdpMLineIndex)?c.sdpMLineIndex:null};
     const list=r.candidates[role];if(list.some(v=>JSON.stringify(v)===JSON.stringify(clean)))return send(200,{ok:true});
