@@ -10,6 +10,7 @@ jobs:
           node-version: '22'
       - run: node --check docs/app.js
       - run: node --check docs/extended.js
+      - run: node --check docs/media-policy.js
       - run: node --check docs/control/dashboard.js
       - run: node --test tests/*.test.cjs
   deploy:
