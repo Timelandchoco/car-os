@@ -11,24 +11,78 @@
 </head>
 <body data-role="" data-phase="boot">
 
-  <!-- Экран автомобиля: показывает QR и принимает видео -->
+  <!-- Экран автомобиля: панель приложений, QR для пульта и плееры -->
   <main id="host" hidden>
-    <section id="pair" class="pair">
-      <div class="pair-text">
+    <section id="home" class="home">
+      <header class="home-head">
         <p class="brand">CAR OS</p>
-        <h1>Экран телефона — на&nbsp;дисплее автомобиля</h1>
-        <ol class="steps">
-          <li>Наведите камеру телефона на QR-код</li>
-          <li>Откройте ссылку и выберите, что показать</li>
-          <li>Изображение появится здесь</li>
-        </ol>
-        <p id="host-status" class="status" role="status" aria-live="polite">Подключаемся к серверу…</p>
-        <p id="host-hint" class="hint" hidden></p>
-        <p class="fine">Только на парковке. Видео идёт напрямую между телефоном и этим экраном и нигде не сохраняется.</p>
+        <p id="clock" class="clock"></p>
+      </header>
+
+      <div class="home-body">
+        <div id="tiles" class="tiles">
+          <button type="button" class="tile t-youtube" data-app="youtube">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="10" width="40" height="28" rx="8"/><path class="cut" d="M20 17v14l12-7z"/></svg>
+            <span>YouTube</span>
+          </button>
+          <button type="button" class="tile t-twitch" data-app="twitch">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 6h32v22l-9 9h-8l-6 6v-6h-9z"/><path class="cut" d="M22 14h4v10h-4zm9 0h4v10h-4z"/></svg>
+            <span>Twitch</span>
+          </button>
+          <button type="button" class="tile t-radio" data-app="radio">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="16" width="38" height="24" rx="6"/><path d="M12 15 34 6l1 3-18 7z"/><circle class="cut" cx="17" cy="28" r="6"/><path class="cut" d="M28 24h10v3H28zm0 6h10v3H28z"/></svg>
+            <span>Радио</span>
+          </button>
+          <button type="button" class="tile t-video" data-app="video">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="9" width="40" height="30" rx="6"/><path class="cut" d="M10 15h6v4h-6zm0 14h6v4h-6zm22-14h6v4h-6zm0 14h6v4h-6zM21 18v12l10-6z"/></svg>
+            <span>Видео по ссылке</span>
+          </button>
+          <button type="button" class="tile t-phone" data-app="phone">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="5"/><rect class="cut" x="17" y="9" width="14" height="26" rx="1"/><circle class="cut" cx="24" cy="39.5" r="2"/></svg>
+            <span>Телефон</span>
+          </button>
+        </div>
+
+        <aside class="link-card">
+          <div id="link-qr">
+            <h2>Телефон — пульт</h2>
+            <div class="qr-box">
+              <img id="qr" alt="QR-код для подключения телефона" width="640" height="640" hidden>
+              <div id="qr-wait" class="qr-wait">…</div>
+            </div>
+            <p class="fine">Наведите камеру телефона на QR-код: с телефона удобно вставлять ссылки и управлять показом.</p>
+          </div>
+          <div id="link-on" hidden>
+            <h2>Пульт на телефоне</h2>
+            <p class="fine">Выбирайте на телефоне, что показать, или нажмите плитку здесь.</p>
+            <button id="btn-unlink" type="button" class="danger">Отключить телефон</button>
+          </div>
+          <p id="host-status" class="status" role="status" aria-live="polite">Подключаемся к серверу…</p>
+          <p id="host-hint" class="hint" hidden></p>
+        </aside>
       </div>
-      <div class="qr-box">
-        <img id="qr" alt="QR-код для подключения телефона" width="640" height="640" hidden>
-        <div id="qr-wait" class="qr-wait">…</div>
+      <p class="fine home-foot">Только на парковке. Видео с телефона идёт напрямую на этот экран и нигде не сохраняется.</p>
+    </section>
+
+    <!-- YouTube, Twitch, радио и видео по ссылке -->
+    <section id="app" class="app" hidden>
+      <div id="app-body" class="app-body"></div>
+      <div id="app-empty" class="app-empty" hidden>
+        <h1 id="app-title"></h1>
+        <p id="app-help" class="status"></p>
+        <div id="app-entry" class="entry">
+          <input id="app-input" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="app-help">
+          <button id="app-go" type="button">Показать</button>
+        </div>
+        <div id="stations" class="stations" hidden></div>
+        <p id="app-error" class="hint" hidden></p>
+      </div>
+      <button id="app-unmute" type="button" class="unmute" hidden>Нажмите, чтобы запустить</button>
+      <div class="bar app-bar">
+        <button id="app-home" type="button">Домой</button>
+        <span id="app-now" class="stats"></span>
+        <button id="app-change" type="button" hidden>Другое</button>
+        <button id="app-full" type="button">Во весь экран</button>
       </div>
     </section>
 
@@ -40,6 +94,7 @@
         <p id="stage-hint" class="hint" hidden></p>
       </div>
       <div class="bar">
+        <button id="btn-home" type="button">Домой</button>
         <span id="stats" class="stats"></span>
         <button id="btn-sound" type="button" hidden>Включить звук</button>
         <button id="btn-full" type="button">Во весь экран</button>
@@ -57,6 +112,51 @@
       <p id="guest-status" class="status" role="status" aria-live="polite">Подключаемся…</p>
       <p id="guest-hint" class="hint" hidden></p>
     </header>
+
+    <div id="remote" class="remote" hidden>
+      <section class="card now">
+        <p class="label">Сейчас на экране</p>
+        <p id="now-title" class="now-title">Главный экран</p>
+        <div class="row">
+          <button id="rc-toggle" type="button" data-remote="toggle">Пауза / пуск</button>
+          <button id="rc-back" type="button" data-remote="seek" data-value="-15">−15 с</button>
+          <button id="rc-fwd" type="button" data-remote="seek" data-value="30">+30 с</button>
+          <button id="rc-home" type="button" data-remote="open" data-value="home">Домой</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="in-youtube">YouTube — ссылка на видео или плейлист</label>
+        <div class="entry">
+          <input id="in-youtube" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="youtu.be/…">
+          <button type="button" data-send="youtube">Показать</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="in-twitch">Twitch — имя канала</label>
+        <div class="entry">
+          <input id="in-twitch" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="канал">
+          <button type="button" data-send="twitch">Показать</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <p class="label">Радио</p>
+        <div id="rc-stations" class="chips"></div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="in-video">Прямая ссылка на видео или поток (https)</label>
+        <div class="entry">
+          <input id="in-video" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/video.mp4">
+          <button type="button" data-send="video">Показать</button>
+        </div>
+      </section>
+
+      <p id="remote-error" class="hint" hidden></p>
+      <p class="label cast-label">Показать с этого телефона</p>
+    </div>
 
     <section id="sources" class="sources" hidden>
       <button id="src-camera" type="button" data-source="camera">Камера</button>

@@ -1,6 +1,8 @@
-// Экран автомобиля: показывает QR, принимает и воспроизводит видео с телефона.
+// Экран автомобиля: панель приложений, QR для телефона-пульта, плееры и приём видео с телефона.
 
+import { APPS } from './apps.js';
 import { Peer } from './peer.js';
+import { createPlayer } from './player.js';
 import { Signaling } from './signaling.js';
 import { VideoStats, describe } from './stats.js';
 
@@ -10,9 +12,9 @@ const BAR_IDLE_MS = 4000;
 
 const STATUS = {
   connecting: 'Подключаемся к серверу…',
-  pairing: 'Ждём телефон',
+  pairing: 'Телефон не подключён',
   linking: 'Телефон найден, устанавливаем соединение…',
-  ready: 'Телефон подключён. Выберите на телефоне, что показать',
+  ready: 'Телефон подключён',
   live: 'Идёт показ',
   recovering: 'Связь прервалась, восстанавливаем…',
 };
@@ -28,6 +30,8 @@ export function startHost() {
   const preferCodec = codecParam === 'auto' ? null : codecParam || 'h264';
 
   let phase = 'connecting';
+  let view = 'home'; // home | phone | youtube | twitch | radio | video
+  let sentState = '';
   let ice = [];
   let serverInfo = null;
   let peer = null;
@@ -47,20 +51,23 @@ export function startHost() {
 
   function render(hint = null) {
     body.dataset.phase = phase;
+    body.dataset.view = view;
     const pairing = phase === 'connecting' || phase === 'pairing';
-    $('pair').hidden = !pairing;
-    stage.hidden = pairing;
+    $('home').hidden = view !== 'home';
+    stage.hidden = view !== 'phone';
+    $('app').hidden = view === 'home' || view === 'phone';
+    $('link-qr').hidden = !pairing;
+    $('link-on').hidden = pairing;
 
     let status = STATUS[phase];
     if (serverDown && phase !== 'live' && phase !== 'ready') status = 'Нет связи с сервером, переподключаемся…';
     else if (peerOffline && phase !== 'live' && phase !== 'ready') status = 'Телефон не на связи, ждём…';
-    $(pairing ? 'host-status' : 'stage-status').textContent = status;
+    $('host-status').textContent = status;
+    $('stage-status').textContent = phase === 'ready' ? 'Выберите на телефоне, что показать: камеру или тестовую картинку' : status;
 
     for (const id of ['host-hint', 'stage-hint']) {
-      const el = $(id);
-      const mine = hint && (id === 'host-hint') === pairing;
-      el.hidden = !mine;
-      el.textContent = mine ? hint : '';
+      $(id).hidden = !hint;
+      $(id).textContent = hint ?? '';
     }
     $('qr').hidden = phase !== 'pairing';
     $('qr-wait').hidden = phase === 'pairing';
@@ -78,7 +85,7 @@ export function startHost() {
       render(
         serverInfo?.relay
           ? 'Соединение не устанавливается. Проверьте интернет на телефоне и в автомобиле.'
-          : 'Прямое соединение не устанавливается. Подключите автомобиль и телефон к одной сети — например, включите на телефоне режим модема и подключите автомобиль к его Wi-Fi.',
+          : 'Пульт работает, но для показа с телефона нужно прямое соединение. Подключите автомобиль и телефон к одной сети — например, включите на телефоне режим модема и подключите автомобиль к его Wi-Fi.',
       );
     }, LINK_TIMEOUT_MS);
   }
@@ -136,6 +143,7 @@ export function startHost() {
           }
           if (!('source' in message)) return;
           source = message.source || null;
+          if (source && view !== 'phone') setView('phone');
           if (peer?.connected) setPhase(source ? 'live' : 'ready');
           if (source) video.play().catch(() => {});
         };
@@ -157,6 +165,57 @@ export function startHost() {
     }
   }, STATS_MS);
 
+  // ---------- панель и пульт ----------
+
+  const player = createPlayer({ onChange: () => sendState() });
+  const paired = () => phase !== 'connecting' && phase !== 'pairing';
+
+  /** Сообщает телефону, что сейчас на экране. */
+  function sendState(force = false) {
+    if (!paired()) return;
+    const state = JSON.stringify({
+      app: view,
+      title: view === 'phone' || view === 'home' ? '' : player.title,
+      control: view !== 'home' && view !== 'phone' && player.canControl,
+    });
+    if (state === sentState && !force) return;
+    sentState = state;
+    sig.signal({ remote: { a: 'state', v: state } });
+  }
+
+  function setView(next, value) {
+    if (!(next in APPS)) return 'Неизвестное приложение.';
+    let error = null;
+    if (next === 'phone' && !paired()) {
+      next = 'home';
+      error = 'Сначала подключите телефон: наведите его камеру на QR-код.';
+    }
+    const media = next !== 'home' && next !== 'phone';
+    if (!media) player.close();
+    if (document.fullscreenElement && next !== view) document.exitFullscreen?.();
+    view = next;
+    if (media) error = player.load(next, value);
+    render(next === 'home' ? error : null);
+    sendState();
+    return error;
+  }
+
+  function onRemote({ a, v }) {
+    if (a === 'open') {
+      const [app, ...rest] = String(v ?? '').split(' ');
+      const error = setView(app, rest.join(' '));
+      if (error) sig.signal({ remote: { a: 'error', v: error } });
+    } else if (a === 'hello') sendState(true);
+    else player.command(a, v);
+  }
+
+  for (const tile of $('tiles').querySelectorAll('button')) tile.onclick = () => setView(tile.dataset.app);
+  $('btn-home').onclick = $('app-home').onclick = () => setView('home');
+
+  const tick = () => ($('clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+  tick();
+  setInterval(tick, 10_000);
+
   // ---------- сопряжение ----------
 
   function newRoom() {
@@ -164,6 +223,8 @@ export function startHost() {
     closePeer();
     sig.reset();
     peerOffline = false;
+    sentState = '';
+    if (view === 'phone') view = 'home';
     setPhase('connecting');
     sig.raw({ t: 'create' });
   }
@@ -198,13 +259,15 @@ export function startHost() {
       if (m.state === 'joined') {
         setPhase('linking');
         armLinkTimer();
+        sendState(true);
         return;
       }
       peerOffline = m.state === 'offline';
       render();
     })
     .on('signal', ({ data }) => {
-      if (data.hello) startPeer();
+      if (data.remote) onRemote(data.remote);
+      else if (data.hello) startPeer();
       else peer?.handle(data);
     })
     .on('error', (m) => {
@@ -215,7 +278,7 @@ export function startHost() {
 
   // ---------- кнопки ----------
 
-  $('btn-drop').onclick = () => {
+  $('btn-drop').onclick = $('btn-unlink').onclick = () => {
     sig.raw({ t: 'bye' });
     if (document.fullscreenElement) document.exitFullscreen?.();
     newRoom();
@@ -263,7 +326,9 @@ export function startHost() {
     clearTimeout(barTimer);
     barTimer = setTimeout(() => stage.classList.add('idle'), BAR_IDLE_MS);
   };
-  for (const type of ['pointermove', 'pointerdown', 'keydown']) stage.addEventListener(type, wakeBar);
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) {
+    stage.addEventListener(type, wakeBar);
+  }
   wakeBar();
 
   render();

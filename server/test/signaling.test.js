@@ -24,7 +24,7 @@ async function pair() {
 
 test('HTTP: здоровье, статика, заголовки безопасности', async () => {
   const health = await fetch(srv.origin + '/health');
-  assert.deepEqual(await health.json(), { ok: true, version: '1.0.0', commit: null, relay: false, rooms: srv.app.rooms.size });
+  assert.deepEqual(await health.json(), { ok: true, version: '1.1.0', commit: null, relay: false, rooms: srv.app.rooms.size });
 
   const page = await fetch(srv.origin + '/');
   assert.equal(page.status, 200);
@@ -61,7 +61,7 @@ test('создание комнаты: QR содержит ту же ссылк�
   assert.match(room.joinUrl, new RegExp(`^${srv.origin}/#j=[A-Za-z0-9_-]{22}$`));
   assert.ok(!room.joinUrl.includes(room.token));
   assert.deepEqual(room.ice, []);
-  assert.deepEqual(room.server, { version: '1.0.0', commit: null, relay: false });
+  assert.deepEqual(room.server, { version: '1.1.0', commit: null, relay: false });
 
   const png = PNG.sync.read(Buffer.from(room.qr.split(',')[1], 'base64'));
   const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
@@ -218,7 +218,7 @@ test('TURN из окружения попадает клиентам, адрес
     const room = await host.ask({ t: 'create' });
     assert.match(room.joinUrl, /^https:\/\/car\.example\/#j=/);
     assert.deepEqual(room.ice, [{ urls: ['stun:s.example:3478'] }, { urls: ['turns:t.example:5349'], username: 'u', credential: 'p' }]);
-    assert.deepEqual(room.server, { version: '1.0.0', commit: 'deadbeef', relay: true });
+    assert.deepEqual(room.server, { version: '1.1.0', commit: 'deadbeef', relay: true });
     const health = await (await fetch(turn.origin + '/health')).json();
     assert.equal(health.relay, true);
     assert.ok(!JSON.stringify(health).includes('"p"'), 'учётные данные TURN не видны в /health');

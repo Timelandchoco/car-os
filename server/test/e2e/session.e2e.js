@@ -117,7 +117,7 @@ test('QR → телефон → тестовая картинка 1280×720 на
   await host.click('#btn-report');
   const report = JSON.parse(await host.textContent('#report'));
   assert.equal(report.source, 'pattern');
-  assert.equal(report.app.version, '1.0.0');
+  assert.equal(report.app.version, '1.1.0');
   assert.ok(report.video.framesDecoded > 0);
   const { userAgent, ...rest } = report;
   assert.ok(userAgent);
@@ -254,6 +254,90 @@ test('закрытие вкладки телефона: экран ждёт, з�
     await context.close();
     await fast.close();
   }
+});
+
+const view = (page) => page.evaluate(() => document.body.dataset.view);
+const untilView = (page, wanted) => waitFor(async () => (await view(page)) === wanted, `экран: раздел ${wanted}`);
+const YT = 'dQw4w9WgXcQ';
+
+test('панель без телефона: плитка, ссылка с экрана, возврат домой', async () => {
+  const host = await openHost();
+  assert.equal(await view(host), 'home');
+  assert.equal(await host.locator('#tiles button').count(), 5);
+
+  await host.click('[data-app="phone"]');
+  assert.equal(await view(host), 'home', 'без телефона раздел «Телефон» не открывается');
+  assert.match(await host.textContent('#host-hint'), /QR/);
+
+  await host.click('[data-app="youtube"]');
+  await untilView(host, 'youtube');
+  await host.fill('#app-input', 'что-то не то');
+  await host.click('#app-go');
+  assert.match(await host.textContent('#app-error'), /не похоже/);
+  assert.equal(await host.locator('#app-body iframe').count(), 0);
+
+  await host.fill('#app-input', `https://youtu.be/${YT}`);
+  await host.press('#app-input', 'Enter');
+  const src = await waitFor(() => host.getAttribute('#app-body iframe', 'src').catch(() => null), 'плеер YouTube');
+  assert.match(src, new RegExp(`^https://www\\.youtube-nocookie\\.com/embed/${YT}\\?`));
+
+  await host.click('#app-home');
+  await untilView(host, 'home');
+  assert.equal(await host.locator('#app-body iframe').count(), 0, 'плеер выгружен');
+  assert.equal(await phase(host), 'pairing', 'QR остался на месте');
+});
+
+test('пульт: телефон открывает YouTube и радио, управляет и возвращает домой', async () => {
+  const { host, guest } = await pairUp();
+  assert.equal(await view(host), 'home', 'после подключения телефона панель остаётся на месте');
+  assert.equal(await guest.isDisabled('#rc-toggle'), true);
+
+  await guest.fill('#in-youtube', 'не ссылка');
+  await guest.click('[data-send="youtube"]');
+  assert.match(await guest.textContent('#remote-error'), /не похоже/);
+  assert.equal(await view(host), 'home');
+
+  await guest.fill('#in-youtube', `https://www.youtube.com/watch?v=${YT}`);
+  await guest.click('[data-send="youtube"]');
+  await untilView(host, 'youtube');
+  assert.match(await host.getAttribute('#app-body iframe', 'src'), new RegExp(`/embed/${YT}\\?`));
+  await waitFor(async () => (await guest.textContent('#now-title')).includes('YouTube'), 'телефон узнал, что на экране YouTube');
+
+  await guest.click('#rc-stations button >> nth=0');
+  await untilView(host, 'radio');
+  assert.equal(await host.locator('#app-body iframe').count(), 0);
+  assert.match(await host.getAttribute('#app-body audio', 'src'), /^https:\/\//);
+  const station = await host.textContent('.radio-name');
+  await waitFor(async () => (await guest.textContent('#now-title')) === station, 'телефон показывает название станции');
+  await waitFor(async () => !(await guest.isDisabled('#rc-toggle')), 'кнопки управления активны');
+
+  await guest.click('#rc-home');
+  await untilView(host, 'home');
+  await waitFor(() => guest.isDisabled('#rc-home'), 'телефон узнал, что экран дома');
+  assert.equal(await host.locator('#app-body audio').count(), 0);
+});
+
+test('пульт и показ с телефона вытесняют друг друга', async () => {
+  const { host, guest } = await pairUp();
+  await guest.fill('#in-twitch', 'Some_Channel');
+  await guest.click('[data-send="twitch"]');
+  await untilView(host, 'twitch');
+  assert.match(await host.getAttribute('#app-body iframe', 'src'), /^https:\/\/player\.twitch\.tv\/\?channel=some_channel&parent=127\.0\.0\.1/);
+
+  await guest.click('#src-pattern');
+  await untilView(host, 'phone');
+  await untilPlaying(host, [1280, 720]);
+  assert.equal(await host.locator('#app-body iframe').count(), 0, 'плеер закрыт');
+
+  await guest.fill('#in-video', 'https://cdn.example.com/clip.mp4');
+  await guest.click('[data-send="video"]');
+  await untilView(host, 'video');
+  await untilPhase(guest, 'ready', 'телефон прекратил показ');
+
+  await host.click('#app-home');
+  await host.click('#btn-unlink');
+  await untilPhase(guest, 'ended', 'телефон');
+  await untilPhase(host, 'pairing', 'экран');
 });
 
 after(async () => {
