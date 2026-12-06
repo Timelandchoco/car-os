@@ -9,7 +9,7 @@ const number = (value, fallback) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export function loadConfig(env = process.env) {
   // STUN_URLS="" отключает STUN (нужно в тестах), отсутствие переменной — значение по умолчанию.

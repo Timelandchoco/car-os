@@ -2,6 +2,7 @@
 
 const MAX_SDP = 200_000;
 const MAX_CANDIDATE = 2_000;
+const MAX_REMOTE_VALUE = 2_048;
 const DESCRIPTION_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
 
 const shortString = (v, max) => typeof v === 'string' && v.length <= max;
@@ -35,6 +36,18 @@ export function sanitizeSignal(data) {
       }
       if (shortString(c.usernameFragment, 256)) out.usernameFragment = c.usernameFragment;
       return { candidate: out };
+    }
+
+    case 'remote': {
+      // Команда пульта (телефон → экран) или состояние экрана (экран → телефон).
+      const r = data.remote;
+      if (!r || typeof r !== 'object' || typeof r.a !== 'string' || !/^[a-z]{1,16}$/.test(r.a)) return null;
+      const out = { a: r.a };
+      if (r.v !== undefined) {
+        if (!shortString(r.v, MAX_REMOTE_VALUE)) return null;
+        out.v = r.v;
+      }
+      return { remote: out };
     }
 
     default:

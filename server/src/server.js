@@ -90,7 +90,9 @@ export function createApp(config, { now = Date.now } = {}) {
         "script-src 'self'",
         "style-src 'self'",
         "img-src 'self' data:",
-        "media-src 'self' blob: mediastream:",
+        // Радио и видео по ссылке играют с чужих адресов; плееры YouTube и Twitch — только во фреймах.
+        "media-src 'self' blob: mediastream: https:",
+        "frame-src https://www.youtube-nocookie.com https://player.twitch.tv",
         `connect-src 'self'${sockets}`,
         "base-uri 'none'",
         "form-action 'none'",

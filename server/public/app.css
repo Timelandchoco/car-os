@@ -51,20 +51,62 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 #host { height: 100%; }
 
-.pair {
-  height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 5vw;
-  padding: 5vh 6vw;
-}
-.steps { margin: 0 0 1.6em; padding-left: 1.3em; font-size: 1.2em; color: #d5dae2; }
-.steps li { margin: 0.35em 0; }
+.home { height: 100%; display: flex; flex-direction: column; gap: 3vh; padding: 4vh 4vw 3vh; }
+.home-head { display: flex; align-items: baseline; justify-content: space-between; }
+.home-head .brand { margin: 0; font-size: 1em; }
+.clock { font-size: clamp(28px, 3vw, 48px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 400px); gap: 3vw; }
+.home-foot { margin: 0; max-width: none; }
 
-.qr-box { justify-self: center; width: min(100%, 70vh); aspect-ratio: 1; background: #fff; border-radius: 28px; padding: 3%; display: grid; place-items: center; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: clamp(12px, 1.6vw, 28px); }
+.tile {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  padding: clamp(16px, 2vw, 32px); border-radius: 28px; border: 1px solid var(--line);
+  font-size: clamp(20px, 2vw, 32px); text-align: left; min-height: 120px;
+  background: linear-gradient(150deg, var(--tint) 0%, var(--panel) 62%);
+}
+.tile:active { transform: scale(0.98); }
+.tile svg { width: clamp(48px, 6vw, 96px); height: auto; fill: var(--ink); }
+.tile svg .cut { fill: var(--bg); }
+.t-youtube { --tint: #4a1418; --ink: #ff5d5d; }
+.t-twitch { --tint: #2e1b57; --ink: #b388ff; }
+.t-radio { --tint: #4a3410; --ink: #ffd479; }
+.t-video { --tint: #0f3a2b; --ink: #3ddc97; }
+.t-phone { --tint: #12315a; --ink: #3e9bff; }
+
+.link-card {
+  display: flex; flex-direction: column; gap: 14px; padding: clamp(16px, 1.6vw, 26px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 28px; overflow: auto;
+}
+.link-card h2 { margin: 0 0 12px; font-size: 1.15em; font-weight: 650; }
+.link-card .fine { margin-top: 12px; }
+.link-card .status { font-size: 0.95em; color: var(--muted); margin-top: auto; }
+.link-card button { width: 100%; margin-top: 14px; }
+[data-role="host"]:not([data-phase="connecting"]):not([data-phase="pairing"]) #host-status { color: var(--ok); }
+
+.qr-box { width: 100%; aspect-ratio: 1; background: #fff; border-radius: 20px; padding: 4%; display: grid; place-items: center; }
 .qr-box img { width: 100%; height: 100%; image-rendering: pixelated; }
 .qr-wait { color: #556; font-size: 3em; }
+
+.app { height: 100%; display: flex; flex-direction: column; background: #000; }
+.app-body { flex: 1; min-height: 0; display: none; place-items: center; position: relative; }
+.app.playing .app-body { display: grid; }
+.app-body iframe, .app-body video { width: 100%; height: 100%; border: 0; background: #000; display: block; }
+.app-body video { object-fit: contain; }
+.radio-name { font-size: clamp(36px, 6vw, 96px); font-weight: 650; color: #ffd479; text-align: center; padding: 0 6vw; }
+.app-empty { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 5vh 8vw; background: var(--bg); }
+.app-empty h1 { margin: 0; }
+.entry { display: flex; gap: 12px; }
+.entry input {
+  flex: 1; min-width: 0; min-height: 56px; padding: 0 1em; font: inherit; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+}
+.entry input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.stations, .chips { display: flex; flex-wrap: wrap; gap: 12px; }
+.stations button.active, .chips button.active { border-color: var(--accent); color: var(--accent); }
+.unmute { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 1.3em; padding: 1em 1.6em; border-color: var(--accent); z-index: 2; }
+.app { position: relative; }
+.app .app-bar { position: static; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 18px; }
 
 .stage { position: relative; height: 100%; background: #000; overflow: hidden; }
 .stage video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
@@ -91,9 +133,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
 @media (orientation: portrait), (max-width: 760px) {
-  .pair { grid-template-columns: 1fr; align-content: center; gap: 4vh; padding: 4vh 6vw; overflow: auto; }
-  .qr-box { width: min(82vw, 46vh); order: -1; }
-  .steps { font-size: 1.05em; }
+  .home { height: auto; min-height: 100%; }
+  .home-body { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .link-card { order: -1; }
+  .qr-box { max-width: 46vh; margin-inline: auto; }
 }
 
 /* ---------- Телефон ---------- */
@@ -107,6 +151,15 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   gap: 22px;
   padding: max(22px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
 }
+.remote { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.card { min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
+.label { color: var(--muted); font-size: 0.82em; }
+.now-title { font-size: 1.2em; font-weight: 650; overflow-wrap: anywhere; }
+.row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.card button, .chips button { background: #1b212b; }
+.chips button { min-height: 48px; padding: 0.5em 0.9em; font-size: 0.9em; }
+.entry button { white-space: nowrap; }
+.cast-label { margin-top: 8px; }
 .sources { display: grid; gap: 12px; }
 .sources button { min-height: 68px; font-size: 1.1em; text-align: left; padding-left: 1.4em; }
 .sources button.active { border-color: var(--accent); color: var(--accent); }

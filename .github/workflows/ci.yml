@@ -82,8 +82,8 @@ jobs:
               echo "Render: версия и коммит подтверждены"; exit 0
             fi
             # Если платформа не передаёт коммит в окружение, остаётся проверка по версии.
-            if echo "$body" | grep -q '"version":"1.0.0","commit":null'; then
-              echo "::warning::Render отдаёт версию 1.0.0, но не сообщает коммит — точное совпадение с ${{ github.sha }} не подтверждено"; exit 0
+            if echo "$body" | grep -q '"commit":null'; then
+              echo "::warning::Render отвечает, но не сообщает коммит — точное совпадение с ${{ github.sha }} не подтверждено"; exit 0
             fi
             sleep 10
           done

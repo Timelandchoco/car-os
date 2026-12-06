@@ -1,5 +1,6 @@
-// Телефон: присоединяется по коду из QR, выбирает источник и передаёт видео на экран автомобиля.
+// Телефон: присоединяется по коду из QR, работает пультом панели и передаёт видео на экран автомобиля.
 
+import { APPS, STATIONS, parseMediaUrl, parseTwitch, parseYouTube } from './apps.js';
 import { Peer } from './peer.js';
 import { Signaling } from './signaling.js';
 import { canShareScreen, canUseCamera, explainMediaError, openCamera, openPattern, openScreen, tuneSender } from './sources.js';
@@ -49,6 +50,8 @@ export function startGuest(code) {
   let hostOffline = false;
   let wakeLock = null;
   let linkTimer = null;
+  let screen = { app: 'home', title: '', control: false }; // что сейчас на экране автомобиля
+  let remoteError = null;
 
   body.dataset.role = 'guest';
   $('guest').hidden = false;
@@ -72,8 +75,8 @@ export function startGuest(code) {
     else {
       status = {
         joining: 'Подключаемся к экрану…',
-        linking: 'Устанавливаем соединение с экраном…',
-        ready: 'Соединено. Выберите, что показать на экране',
+        linking: 'Пульт подключён',
+        ready: 'Пульт подключён',
         live: `Идёт показ: ${SOURCE_NAME[current?.kind] ?? ''}`,
         recovering: 'Связь прервалась, восстанавливаем…',
       }[phase];
@@ -82,6 +85,13 @@ export function startGuest(code) {
     $('guest-hint').hidden = !hint;
     $('guest-hint').textContent = hint ?? '';
 
+    $('remote').hidden = !active;
+    $('now-title').textContent = screen.title || APPS[screen.app] || APPS.home;
+    for (const id of ['rc-toggle', 'rc-back', 'rc-fwd']) $(id).disabled = !screen.control;
+    $('rc-home').disabled = screen.app === 'home';
+    $('remote-error').hidden = !remoteError;
+    $('remote-error').textContent = remoteError ?? '';
+    for (const chip of $('rc-stations').children) chip.classList.toggle('active', screen.app === 'radio' && chip.textContent === screen.title);
     $('sources').hidden = !active;
     $('live').hidden = !active || !current;
     $('btn-end').hidden = !active;
@@ -105,7 +115,7 @@ export function startGuest(code) {
       render(
         relay
           ? 'Соединение не устанавливается. Проверьте интернет на телефоне и в автомобиле.'
-          : 'Прямое соединение не устанавливается. Включите на телефоне режим модема и подключите автомобиль к его Wi-Fi либо подключите оба устройства к одной сети.',
+          : 'Пульт работает, но для показа камеры нужно прямое соединение. Включите на телефоне режим модема и подключите автомобиль к его Wi-Fi либо подключите оба устройства к одной сети.',
       );
     }, LINK_TIMEOUT_MS);
   }
@@ -255,6 +265,7 @@ export function startGuest(code) {
       store.set(m.token);
       sig.begin(m.token);
       startPeer();
+      sig.signal({ remote: { a: 'hello' } });
     })
     .on('resumed', (m) => {
       ice = m.ice;
@@ -264,6 +275,7 @@ export function startGuest(code) {
       sig.begin();
       if (!peer) startPeer();
       else if (!peer.connected) peer.restartIce();
+      sig.signal({ remote: { a: 'hello' } });
       render();
     })
     .on('down', () => {
@@ -276,7 +288,20 @@ export function startGuest(code) {
       hostOffline = m.state === 'offline';
       render();
     })
-    .on('signal', ({ data }) => peer?.handle(data))
+    .on('signal', ({ data }) => {
+      if (!data.remote) return peer?.handle(data);
+      const { a, v } = data.remote;
+      if (a === 'error') remoteError = String(v ?? '');
+      else if (a === 'state') {
+        try {
+          const next = JSON.parse(v);
+          screen = { app: String(next.app), title: String(next.title ?? ''), control: next.control === true };
+        } catch {
+          return;
+        }
+      } else return;
+      render();
+    })
     .on('error', (m) => {
       if (m.re !== 'join') return;
       end(
@@ -287,6 +312,56 @@ export function startGuest(code) {
             : 'QR-код устарел. Отсканируйте новый с экрана автомобиля.',
       );
     });
+
+  // ---------- пульт ----------
+
+  function remote(a, v) {
+    remoteError = null;
+    sig.signal({ remote: v === undefined ? { a } : { a, v } });
+    render();
+  }
+
+  const CHECK = {
+    youtube: [parseYouTube, 'Это не похоже на ссылку YouTube.'],
+    twitch: [parseTwitch, 'Это не похоже на имя канала Twitch.'],
+    video: [parseMediaUrl, 'Нужна прямая ссылка, начинающаяся с https://'],
+  };
+
+  function sendEntry(app) {
+    const input = $(`in-${app}`);
+    const value = input.value.trim();
+    const [parse, message] = CHECK[app];
+    if (!parse(value)) {
+      remoteError = value ? message : 'Сначала вставьте ссылку.';
+      return render();
+    }
+    // Тот, кто показывает что-то другое, камеру на экран больше не ведёт.
+    if (current) stopSource();
+    remote('open', `${app} ${value}`);
+    input.value = '';
+    input.blur();
+  }
+
+  for (const button of $('remote').querySelectorAll('[data-send]')) {
+    const app = button.dataset.send;
+    button.onclick = () => sendEntry(app);
+    $(`in-${app}`).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') sendEntry(app);
+    });
+  }
+  for (const button of $('remote').querySelectorAll('[data-remote]')) {
+    button.onclick = () => remote(button.dataset.remote, button.dataset.value);
+  }
+  for (const station of STATIONS) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.textContent = station.name;
+    chip.onclick = () => {
+      if (current) stopSource();
+      remote('open', `radio ${station.id}`);
+    };
+    $('rc-stations').append(chip);
+  }
 
   // ---------- кнопки ----------
 
